@@ -97,3 +97,51 @@ std::vector<std::string> Graph::findShortestPath(std::string startId, std::strin
         return {}; // No path found
     return path;
 }
+
+// // finding best route using tsp
+std::vector<std::string> Graph::solveTSP(std::string startId)
+{
+    std::vector<std::string> tour;
+    std::unordered_map<std::string, bool> visited;
+
+    for (auto const &[id, node] : nodes)
+    {
+        visited[id] = false;
+    }
+
+    std::string current = startId;
+    tour.push_back(current);
+    visited[current] = true;
+
+    // While there are nodes left to visit
+    for (size_t i = 0; i < nodes.size() - 1; i++)
+    {
+        std::string nextNode = "";
+        double minStyles = std::numeric_limits<double>::infinity();
+
+        // Check all neighbors of the current node
+        // In our RAD prototype, we assume a "Complete Graph" (all points connected)
+        for (auto const &[id, node] : nodes)
+        {
+            if (!visited[id])
+            {
+                double dist = calculateDistance(nodes[current].lat, nodes[current].lon,
+                                                nodes[id].lat, nodes[id].lon);
+                if (dist < minStyles)
+                {
+                    minStyles = dist;
+                    nextNode = id;
+                }
+            }
+        }
+
+        if (nextNode != "")
+        {
+            visited[nextNode] = true;
+            tour.push_back(nextNode);
+            current = nextNode;
+        }
+    }
+
+    return tour;
+}

@@ -1,53 +1,95 @@
 const Route = require('../models/Route');
-const { getOptimalPath } = require('../services/optimizer');
+const { getOptimalPath, solveTSPPath } = require('../services/optimizer');
+const { AppError, catchAsync } = require('../middleware/errorHandler');
+const { ERRORS, SUCCESS, OPTIMIZATION } = require('../constants');
 
-exports.optimizeRoute = async (req, res) => {
-    try {
-        const { stops, startId, endId } = req.body;
+exports.optimizeTSP = catchAsync(async (req, res, next) => {
+    const { stops, startId } = req.body;
 
-        if (!stops || stops.length < 2) {
-            return res.status(400).json({ message: "At least two stops are required." });
-        }
-
-        // Call our C++ N-API bridge
-        const optimizedPathIds = getOptimalPath(stops, startId, endId);
-
-        if (!optimizedPathIds || optimizedPathIds.length === 0) {
-            return res.status(500).json({ message: "Route optimization failed in C++ engine." });
-        }
-
-        // Map the IDs back to full stop objects for the frontend to render
-        const fullPath = optimizedPathIds.map(id =>
-            stops.find(stop => stop.id === id)
-        );
-
-        res.status(200).json({
-            success: true,
-            path: fullPath,
-            distance: "Calculated by C++ Engine" // We can expand the C++ return to include total distance later
-        });
-    } catch (error) {
-        console.error("Controller Error:", error);
-        res.status(500).json({ message: "Internal Server Error" });
+    if (stops.length < OPTIMIZATION.MIN_TSP_STOPS) {
+        return next(new AppError(
+            `TSP optimization requires at least ${OPTIMIZATION.MIN_TSP_STOPS} stops`,
+            400
+        ));
     }
-};
 
-exports.saveRoute = async (req, res) => {
-    try {
-        const { stops, path, name } = req.body;
-        const newRoute = new Route({ name, stops, path });
-        await newRoute.save();
-        res.status(201).json({ success: true, route: newRoute });
-    } catch (error) {
-        res.status(500).json({ message: "Failed to save route" });
-    }
-};
+    // Call the C++ Greedy TSP Heuristic
+    const optimizedOrderIds = solveTSPPath(stops, startId);
 
-exports.getHistory = async (req, res) => {
-    try {
-        const history = await Route.find().sort({ createdAt: -1 });
-        res.status(200).json(history);
-    } catch (error) {
-        res.status(500).json({ message: "Failed to fetch history" });
+    if (!optimizedOrderIds || optimizedOrderIds.length === 0) {
+        return next(new AppError(ERRORS.ENGINE_ERROR, 500));
     }
-};
+
+    // Reorder the full stop objects based on the C++ result
+    const orderedStops = optimizedOrderIds.map(id =>
+        stops.find(stop => stop.id === id)
+    );
+
+    res.status(200).json({
+        success: true,
+        message: SUCCESS.ROUTE_OPTIMIZED,
+        orderedPath: orderedStops,
+        stopCount: orderedStops.length,
+        algorithm: 'Greedy TSP Heuristic',
+    });
+});
+
+
+exports.optimizeRoute = catchAsync(async (req, res, next) => {
+    const { stops, startId, endId } = req.body;
+
+    if (stops.length < OPTIMIZATION.MIN_STOPS) {
+        return next(new AppError(ERRORS.MINIMUM_STOPS, 400));
+    }
+
+    // Call our C++ N-API bridge
+    const optimizedPathIds = getOptimalPath(stops, startId, endId);
+
+    if (!optimizedPathIds || optimizedPathIds.length === 0) {
+        return next(new AppError(ERRORS.ENGINE_ERROR, 500));
+    }
+
+    // Map the IDs back to full stop objects
+    const fullPath = optimizedPathIds.map(id =>
+        stops.find(stop => stop.id === id)
+    );
+
+    res.status(200).json({
+        success: true,
+        message: SUCCESS.ROUTE_OPTIMIZED,
+        path: fullPath,
+        distance: 'Calculated by C++ Engine',
+        algorithm: 'Dijkstra\'s Algorithm',
+    });
+});
+
+exports.saveRoute = catchAsync(async (req, res, next) => {
+    const { stops, path, name } = req.body;
+    
+    const newRoute = new Route({
+        name,
+        stops,
+        path,
+    });
+    
+    await newRoute.save();
+    
+    res.status(201).json({
+        success: true,
+        message: SUCCESS.ROUTE_SAVED,
+        route: newRoute,
+    });
+});
+
+exports.getHistory = catchAsync(async (req, res, next) => {
+    const history = await Route.find()
+        .sort({ createdAt: -1 })
+        .limit(50);
+    
+    res.status(200).json({
+        success: true,
+        message: SUCCESS.HISTORY_FETCHED,
+        count: history.length,
+        data: history,
+    });
+});

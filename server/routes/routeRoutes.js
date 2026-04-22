@@ -1,7 +1,12 @@
 const express = require('express');
 const router = express.Router();
-const { optimizeRoute } = require('../controllers/routeController');
+const { optimizeRoute, saveRoute, optimizeTSP, getHistory } = require('../controllers/routeController');
+const { validateOptimizeRoute, validateTSP, validateSaveRoute } = require('../middleware/validation');
 
-router.post('/optimize', optimizeRoute);
+// Route endpoints with validation
+router.post('/optimize', validateOptimizeRoute, optimizeRoute);
+router.post('/save', validateSaveRoute, saveRoute);
+router.post('/tsp', validateTSP, optimizeTSP);
+router.get('/history', getHistory);
 
 module.exports = router;

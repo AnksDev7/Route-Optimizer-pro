@@ -48,11 +48,40 @@ Napi::Value FindShortestPath(const Napi::CallbackInfo &info)
     return result;
 }
 
+Napi::Value SolveTSP(const Napi::CallbackInfo &info)
+{
+    Napi::Env env = info.Env();
+    Napi::Array inputNodes = info[0].As<Napi::Array>();
+    std::string startNode = info[1].As<Napi::String>();
+
+    Graph g;
+    for (uint32_t i = 0; i < inputNodes.Length(); i++)
+    {
+        Napi::Object obj = inputNodes.Get(i).As<Napi::Object>();
+        g.addNode(obj.Get("id").As<Napi::String>(),
+                  obj.Get("lat").As<Napi::Number>(),
+                  obj.Get("lng").As<Napi::Number>());
+    }
+
+    std::vector<std::string> tour = g.solveTSP(startNode);
+
+    Napi::Array result = Napi::Array::New(env, tour.size());
+    for (size_t i = 0; i < tour.size(); i++)
+    {
+        result.Set(i, Napi::String::New(env, tour[i]));
+    }
+    return result;
+}
+
 // Initialize the Addon
 Napi::Object Init(Napi::Env env, Napi::Object exports)
 {
+    // In your Init function, add:
     exports.Set(Napi::String::New(env, "findShortestPath"),
                 Napi::Function::New(env, FindShortestPath));
+    exports.Set(Napi::String::New(env, "solveTSP"),
+                Napi::Function::New(env, SolveTSP));
+
     return exports;
 }
 

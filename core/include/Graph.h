@@ -31,11 +31,14 @@ public:
     void addNode(std::string id, double lat, double lon);
     void addEdge(std::string u, std::string v);
 
-    // The core "Logic" we need for Sprint 1
+    // The core "Logic"
     std::vector<std::string> findShortestPath(std::string startId, std::string endId);
 
     // Haversine helper
     static double calculateDistance(double lat1, double lon1, double lat2, double lon2);
+
+    // core logic for more then 10 stops using tsp
+    std::vector<std::string> solveTSP(std::string startId);
 };
 
 #endif
